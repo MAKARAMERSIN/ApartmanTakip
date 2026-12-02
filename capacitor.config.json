@@ -1,0 +1,16 @@
+{
+  "appId": "com.makaramersin.apartmantakip",
+  "appName": "Apartman Takip",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#f5f6f8"
+  },
+  "ios": {
+    "backgroundColor": "#f5f6f8"
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "native"
+    }
+  }
+}

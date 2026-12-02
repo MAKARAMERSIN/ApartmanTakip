@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Apartman Takip</string>
+    <string name="title_activity_main">Apartman Takip</string>
+    <string name="package_name">com.makaramersin.apartmantakip</string>
+    <string name="custom_url_scheme">com.makaramersin.apartmantakip</string>
+</resources>

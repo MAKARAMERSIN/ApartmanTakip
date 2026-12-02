@@ -1,0 +1,75 @@
+name: Android derleme
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Web dosyalarini hazirla
+        run: |
+          npm ci
+          npm run www
+          npx cap sync android
+
+      - name: Imza anahtarini hazirla (varsa)
+        env:
+          KEYSTORE_B64: ${{ secrets.APP_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "APP_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "Imza anahtari bulundu."
+          else
+            echo "Imza anahtari yok: AAB imzasiz uretilecek (Play'e yuklenemez)."
+          fi
+
+      - name: Derle (APK + AAB)
+        working-directory: android
+        env:
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          APP_KEY_ALIAS: apartmantakip
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug bundleRelease \
+            -PappVersionCode=${{ github.run_number }} \
+            -PappVersionName=1.0.${{ github.run_number }}
+          mkdir -p ../cikti
+          cp app/build/outputs/apk/debug/app-debug.apk ../cikti/ApartmanTakip-test.apk
+          cp app/build/outputs/bundle/release/app-release.aab ../cikti/ApartmanTakip-play.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apartmantakip-android
+          path: cikti/
+
+      - name: Indirme sayfasina koy (Releases)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Apartman Takip 1.0.${{ github.run_number }}
+          body: |
+            ApartmanTakip-test.apk: telefona veya BlueStacks'e kurup denemek icin.
+            ApartmanTakip-play.aab: Google Play Console'a yuklemek icin.
+          files: |
+            cikti/ApartmanTakip-test.apk
+            cikti/ApartmanTakip-play.aab
