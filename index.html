@@ -95,6 +95,9 @@ label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
 const AYLAR=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
 const KAT=[{id:'elektrik',ad:'Elektrik'},{id:'su',ad:'Su'},{id:'yakit',ad:'Doğalgaz / yakıt'},{id:'temizlik',ad:'Temizlik'},{id:'asansor',ad:'Asansör'},{id:'bakim',ad:'Bakım - onarım'},{id:'personel',ad:'Kapıcı / görevli'},{id:'sigorta',ad:'Sigorta'},{id:'diger',ad:'Diğer'}];
 const KEY='apartmantakip.v1',MAIL='mehmetalpturkkaramersin@outlook.com.tr';
+/* Pro: yıllık abonelik. Google Play'de ürün kimliği pro_yillik, temel plan kimliği yillik; App Store'da ürün kimliği pro_yillik */
+const PRO_URUN='pro_yillik',PRO_PLAN='yillik',UCRETSIZ_DAIRE=6,PAKET='com.makaramersin.apartmantakip';
+const MAGAZA_AND='https://play.google.com/store/apps/details?id='+PAKET;
 const CAP=window.Capacitor,NATIVE=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform()),PLAT=CAP&&CAP.getPlatform?CAP.getPlatform():'web';
 const _pl={};const P=n=>{if(!NATIVE||!CAP.nativePromise)return null;return _pl[n]||(_pl[n]=new Proxy({},{get:(_,m)=>m==='then'?undefined:m==='addListener'?(ev,cb)=>CAP.addListener(n,ev,cb):(o)=>CAP.nativePromise(n,String(m),o||{})}))};
 const $=s=>document.querySelector(s);
@@ -127,8 +130,8 @@ const ICON={
 const ic=(n,s)=>`<svg aria-hidden="true" viewBox="0 0 24 24" width="${s||22}" height="${s||22}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
 
 /* ---------- veri ---------- */
-let S=null,sek='ozet',ay=buAy(),filtre='hepsi',ara='',acikDaire=null,form=null,geriFn=null,toastT=null,bekleyenYedek=null,appInfo=null;
-function bosVeri(){return{v:1,apt:null,daireler:[],odemeler:[],giderler:[],tema:'oto',sonYedek:''}}
+let pro=false,proUrun=null,proYukleniyor=false,S=null,sek='ozet',ay=buAy(),filtre='hepsi',ara='',acikDaire=null,form=null,geriFn=null,toastT=null,bekleyenYedek=null,appInfo=null;
+function bosVeri(){return{v:1,apt:null,daireler:[],odemeler:[],giderler:[],tema:'oto',sonYedek:'',proOnbellek:false}}
 function kaydet(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Kaydedilemedi: telefon hafızası dolu olabilir');return false}}
 function yukle(){try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&Array.isArray(o.daireler))return o}catch(e){}return null}
 function tamamla(o){const b=bosVeri();for(const k in b)if(o[k]===undefined)o[k]=b[k];if(o.apt&&!Array.isArray(o.apt.aidatlar))o.apt.aidatlar=[{ay:o.apt.basAy,tutar:o.apt.aidat||0}];return o}
@@ -176,7 +179,7 @@ function daireSatir(d,m){const s=durum(d),ad=ayDurum(d,m);let tag;
 function ozet(){const m=ay,ds=sirali(),aktif=ds.filter(d=>daireBas(d)<=m),odeyen=aktif.filter(d=>{const x=ayDurum(d,m);return x&&x.d==='tam'}).length,
  beklenen=aktif.reduce((t,d)=>{const x=ayDurum(d,m);return t+(x?x.a-x.o:0)},0),borclu=ds.map(d=>[d,durum(d)]).filter(x=>x[1].borc>0).sort((a,b)=>b[1].borc-a[1].borc),
  tah=top(ayOdeme(m)),gid=top(ayGider(m)),yuzde=aktif.length?odeyen/aktif.length*100:0;
- return ust(S.apt.ad,'Apartman Takip')+ayCubugu()+`
+ return ust(S.apt.ad,'Apartman Takip')+ayCubugu()+(proGerekli()?`<button class="card pad" data-a="pro" style="width:100%;text-align:left;display:block;margin-bottom:12px;border-color:#fbbf24"><b>${S.daireler.length} daire · Pro gerekli</b><small style="display:block">Ücretsiz sürüm ${UCRETSIZ_DAIRE} daireye kadar. Ödeme kaydetmek için Pro'ya geç.</small></button>`:'')+`
  <div class="hero"><div style="font-size:13px;opacity:.9">Kasa bakiyesi</div><div class="big num">${para(kasa(m===buAy()?null:m+'-31'))}</div>
  <div class="track"><i style="width:${yuzde.toFixed(0)}%"></i></div><div class="spread" style="font-size:13px"><span><b>${odeyen} / ${aktif.length}</b> daire ödedi</span><span>Bekleyen: <b class="num">${para(beklenen)}</b></span></div></div>
  <div class="grid2" style="margin-top:10px"><div class="card pad"><small>Toplanan aidat</small><div class="num okT" style="font-size:20px;font-weight:800">${para(tah)}</div></div><div class="card pad"><small>Gider</small><div class="num badT" style="font-size:20px;font-weight:800">${para(gid)}</div></div></div>
@@ -204,7 +207,7 @@ function rapor(){const r=raporVeri(ay);
  <div class="spread" style="border-top:1px solid var(--line2);padding-top:8px"><b>Ay sonu kasa</b><b class="num">${para(r.kapanis)}</b></div>
  <div class="spread"><span>Ödeyen daire</span><b>${r.odeyen} / ${r.satirlar.length}</b></div>
  <div class="spread"><span>Toplam alacak (bugün)</span><b class="num badT">${para(r.alacak)}</b></div></div>
- <div style="display:grid;gap:10px;margin-top:14px"><button class="p" data-a="pdf" style="min-height:52px">${ic('pdf',20)}PDF rapor oluştur ve paylaş</button><button data-a="metinRapor">${ic('wa',20)}Metin olarak paylaş (WhatsApp grubu)</button></div>
+ <div style="display:grid;gap:10px;margin-top:14px"><button class="p" data-a="pdf" style="min-height:52px">${ic('pdf',20)}PDF rapor oluştur ve paylaş${pro?'':' · PRO'}</button><button data-a="metinRapor">${ic('wa',20)}Metin olarak paylaş (WhatsApp grubu)</button></div>
  <p class="mut">PDF'te aidat tablosu (daire daire), gider listesi ve kasa özeti bulunur. Sakinlerle şeffaflık için apartman grubuna gönderebilirsin.</p>`}
 
 function raporVeri(m){const ilk=m+'-01',son=m+'-31',acilis=kasa(ayEkle(m,-1)+'-31'),tah=top(ayOdeme(m)),gid=top(ayGider(m));
@@ -217,7 +220,7 @@ function kurulum(){return `<div class="welcome"><div class="logo">${ic('bina',34
  <div class="card pad"><label for="kAd" style="margin-top:0">Apartman / site adı</label><input id="kAd" placeholder="Örn. Gül Apartmanı" autocomplete="off">
  <div class="grid2"><div><label for="kSay">Daire sayısı</label><input id="kSay" inputmode="numeric" placeholder="Örn. 12"></div><div><label for="kAidat">Aylık aidat (₺)</label><input id="kAidat" inputmode="decimal" placeholder="Örn. 750"></div></div>
  <div class="grid2"><div><label for="kBas">Takip başlangıcı</label><input id="kBas" type="month" value="${buAy()}"></div><div><label for="kKasa">Kasadaki para (₺)</label><input id="kKasa" inputmode="decimal" placeholder="0"></div></div>
- <div class="err" id="kErr"></div><button class="p" data-a="kur" style="width:100%;min-height:52px;margin-top:4px">Başla</button></div>
+ <small style="display:block;margin-top:10px">${UCRETSIZ_DAIRE} daireye kadar ücretsiz. Daha büyük apartmanlar için Pro.</small><div class="err" id="kErr"></div><button class="p" data-a="kur" style="width:100%;min-height:52px;margin-top:4px">Başla</button></div>
  <button class="ghost" data-a="ornek" style="margin-top:6px;color:var(--accI)">Örnek verilerle dene</button>
  <button class="ghost" data-a="yedekSec" style="color:var(--mut)">Yedekten geri yükle</button></div>`}
 function kur(){const ad=$('#kAd').value.trim(),n=parseInt($('#kSay').value,10),a=sayi($('#kAidat').value),b=$('#kBas').value||buAy(),k=sayi($('#kKasa').value)||0,e=$('#kErr');
@@ -281,6 +284,7 @@ function ayarlar(){const a=S.apt,sonA=a.aidatlar.at(-1);
  <h2>Aidat tutarı</h2><div class="card pad"><div class="spread"><span>Şu anki aidat</span><b class="num">${para(sonA.tutar)}</b></div><small>${a.aidatlar.map(x=>`${ayAd(x.ay)}: ${para(x.tutar)}`).join(' → ')}</small>
  <div class="grid2"><div><label for="yAidat">Yeni aidat (₺)</label><input id="yAidat" inputmode="decimal" placeholder="${tutarYaz(sonA.tutar)}"></div><div><label for="yAy">Geçerli olduğu ay</label><input id="yAy" type="month" value="${ayEkle(buAy(),1)}"></div></div>
  <div class="err" id="yErr"></div><button data-a="aidatDegis" style="width:100%">Aidatı güncelle</button><small style="margin-top:6px;display:block">Önceki aylar eski tutardan hesaplanmaya devam eder.</small></div>
+ <h2>Pro</h2>${pro?'<div class="card pad"><b>Pro aktif ✓</b><small style="display:block">Aboneliğini mağaza hesabından yönetebilirsin.</small></div>':`<div class="card pad"><div class="spread" style="align-items:center"><span>Ücretsiz sürüm · ${UCRETSIZ_DAIRE} daireye kadar</span><button class="sm p" data-a="pro">Pro'ya geç</button></div></div>`}
  <h2>Görünüm</h2><div class="seg">${[['oto','Otomatik'],['acik','Açık'],['koyu','Koyu']].map(([v,t])=>`<button data-a="tema" data-v="${v}" class="${S.tema===v?'on':''}">${t}</button>`).join('')}</div>
  <h2>Yedek</h2><p class="mut" style="margin-top:0">Veriler sadece bu telefonda saklanır. Telefon değiştirirken veya ayda bir yedek al.${S.sonYedek?` Son yedek: ${tarihYaz(S.sonYedek)}.`:''}</p>
  <div class="grid2"><button data-a="yedekAl">Yedek al</button><button data-a="yedekSec">Yedekten yükle</button></div>
@@ -328,6 +332,29 @@ function metinRapor(){const m=ay,r=raporVeri(m),borclu=r.satirlar.filter(s=>s.bo
  (borclu.length?`\nÖdemesi bekleyen daireler: ${borclu.map(s=>s.d.no).join(', ')}\n`:'\nTüm daireler ödemiş, teşekkürler!\n')+`\n${S.apt.yonetici||'Apartman Yönetimi'}`;
  metinPaylas(metin,`${ayAd(m)} raporu`)}
 
+/* ---------- Pro (abonelik) ---------- */
+const NP=()=>P('NativePurchases');
+const proGerekli=()=>!pro&&!S.apt.ornek&&S.daireler.length>UCRETSIZ_DAIRE;
+async function proKontrol(){const N=NP();if(!N)return;try{const r=await N.getPurchases({productType:'subs'});const l=(r&&r.purchases)||[];
+ const ok=l.some(x=>x.productIdentifier===PRO_URUN&&(PLAT==='ios'?(x.isActive!==false&&(!x.expirationDate||new Date(x.expirationDate)>new Date())):(x.purchaseState==='PURCHASED'||x.purchaseState==='1'||x.purchaseState===1)));
+ pro=ok;S.proOnbellek=ok;kaydet();render()}catch(e){}}
+async function urunYukle(){const N=NP();if(!N||proUrun)return;try{const r=await N.getProducts({productIdentifiers:[PRO_URUN],productType:'subs'});const l=(r&&r.products)||[];
+ proUrun=l.find(x=>x.identifier===PRO_PLAN)||l[0]||null}catch(e){proUrun=null}}
+async function proEkrani(neden){await urunYukle();const N=NP(),fiyat=proUrun&&proUrun.priceString;
+ const ozellik=['Sınırsız daire (ücretsiz sürüm '+UCRETSIZ_DAIRE+' daireye kadar)','PDF aylık rapor','Tüm borçlulara toplu WhatsApp hatırlatma','Bundan sonra gelecek tüm Pro özellikler'];
+ ac(`<div class="spread" style="align-items:center"><span class="tag" style="background:#fbbf24;color:#14171f">PRO</span><button class="ic ghost" data-a="kapat" aria-label="Kapat">${ic('kapat',20)}</button></div>
+ <h2 style="margin-top:10px">Apartmanını tek uygulamadan yönet</h2>${neden?`<p class="mut" style="margin-top:0">${esc(neden)}</p>`:''}
+ <div class="card pad" style="display:grid;gap:10px;margin-top:10px">${ozellik.map(o=>`<div style="display:flex;gap:10px;align-items:flex-start"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round" style="flex:none;margin-top:2px"><path d="M5 12l5 5 9-10"/></svg><span>${o}</span></div>`).join('')}</div>
+ ${N?(fiyat?`<button class="p" data-a="proAl" style="width:100%;min-height:54px;margin-top:16px;font-size:16px">Pro'ya geç · ${esc(fiyat)} / yıl</button>`:`<div class="card empty" style="margin-top:16px">Pro şu an mağazadan alınamıyor. İnternet bağlantını kontrol edip tekrar dene.</div>`)
+  :`<div class="card pad" style="margin-top:16px">Pro, telefon uygulamasından satın alınır. Uygulamayı Google Play'den indirip aynı verileri yedekten yükleyebilirsin.<a class="btn p" href="${MAGAZA_AND}" target="_blank" rel="noopener" style="width:100%;margin-top:12px">Google Play'de aç</a></div>`}
+ ${N?`<button class="ghost" data-a="proGeri" style="width:100%;margin-top:6px;color:var(--accI)">Satın alımları geri yükle</button>`:''}
+ <p class="mut" style="font-size:12px;margin-top:10px">Abonelik yıllıktır ve iptal edilmedikçe her yıl otomatik yenilenir. Ücret, ${PLAT==='ios'?'Apple Kimliği':'Google Play'} hesabından tahsil edilir. Yenileme tarihinden en az 24 saat önce ${PLAT==='ios'?'Ayarlar › Apple Kimliği › Abonelikler':'Google Play › Ödemeler ve abonelikler'} bölümünden iptal edebilirsin. <a href="#" data-a="gizlilik">Gizlilik politikası</a> · <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">Kullanım koşulları</a></p>`)}
+async function proAl(){const N=NP();if(!N||proYukleniyor)return;proYukleniyor=true;toast('Mağaza açılıyor…');
+ try{const o={productIdentifier:PRO_URUN,productType:'subs',quantity:1};if(PLAT==='android'){if(proUrun&&proUrun.offerToken)o.offerToken=proUrun.offerToken;else o.planIdentifier=PRO_PLAN}
+  await N.purchaseProduct(o);pro=true;S.proOnbellek=true;kaydet();kapat();render();toast('Pro aktif, teşekkürler! ✓');setTimeout(proKontrol,4000)}
+ catch(e){const m=String(e&&e.message||e);if(/cancel|iptal|abort/i.test(m))toastGizle();else toast('Satın alma tamamlanamadı')}finally{proYukleniyor=false}}
+async function proGeri(){const N=NP();if(!N)return;toast('Kontrol ediliyor…');try{await N.restorePurchases()}catch(e){}await proKontrol();if(pro){kapat();toast('Pro geri yüklendi ✓')}else toast('Bu hesapta aktif Pro aboneliği bulunamadı')}
+
 /* ---------- yedek ---------- */
 async function yedekAl(){const veri=JSON.stringify({uygulama:'apartmantakip',surum:1,tarih:new Date().toISOString(),veri:S});
  try{await dosyaPaylas(`ApartmanTakip-yedek-${bugun()}.json`,b64(new TextEncoder().encode(veri)),'application/json','Yedeği kaydet');S.sonYedek=bugun();kaydet();toast('Yedek hazır ✓')}
@@ -349,6 +376,7 @@ function hata(id,t){const e=$(id);if(e)e.textContent=t}
 
 document.addEventListener('click',e=>{
  if(e.target.id==='sheet'){kapat();return}
+ if(e.target.closest('a[data-a]'))e.preventDefault();
  const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a,v=b.dataset.v;
  if(a==='sek'){sek=v;if(v==='daireler'||v==='ozet')ay=v==='ozet'?ay:ay;try{scrollTo(0,0)}catch(x){}}
  else if(a==='ay'){const n=ayEkle(ay,+v);if(n<=buAy())ay=n}
@@ -361,15 +389,15 @@ document.addEventListener('click',e=>{
  else if(a==='wa'){const d=daire(v);waGonder(d,hatirlatMetni(d));return}
  else if(a==='waT'){const d=daire(v);waGonder(d,hatirlatMetni(d));b.textContent='Gönderildi ✓';b.classList.remove('soft');return}
  else if(a==='ara'){const d=daire(v);const n=telNorm(d.tel);if(n)disAc('tel:+'+n);return}
- else if(a==='topluHat'){topluHat();return}
+ else if(a==='topluHat'){if(!pro){proEkrani('Toplu hatırlatma bir Pro özelliği. Tek tek hatırlatma ücretsiz.');return}topluHat();return}
  else if(a==='borcluTum'){sek='daireler';filtre='borclu'}
- else if(a==='odemeYeni'){odemeFormu(v);return}
+ else if(a==='odemeYeni'){if(proGerekli()){proEkrani(`${S.daireler.length} daireli bir apartman için Pro gerekiyor. Ücretsiz sürüm ${UCRETSIZ_DAIRE} daireye kadar.`);return}odemeFormu(v);return}
  else if(a==='tutarSec'){$('#fTutar').value=tutarYaz(+v);return}
  else if(a==='sekil'){odemeOku();form.sekil=v;odemeFormu(form.daireId,form);return}
  else if(a==='odemeKaydet'){odemeOku();const t=sayi(form.tutar);if(!(t>0))return hata('#fErr','Tutarı yaz.');if(!form.t)return hata('#fErr','Tarih seç.');
   const o={id:uid(),daireId:form.daireId,tutar:t,t:form.t,sekil:form.sekil,not:form.not.trim()};S.odemeler.push(o);kaydet();const id=form.daireId;daireAc(id);render();toast(`${para(t)} ödeme kaydedildi ✓`,()=>{S.odemeler=S.odemeler.filter(x=>x.id!==o.id);kaydet();render();if(acikDaire===id)daireAc(id)});return}
  else if(a==='odemeSil'){const o=S.odemeler.find(x=>x.id===v);if(!o)return;S.odemeler=S.odemeler.filter(x=>x.id!==v);kaydet();daireAc(o.daireId);render();toast('Ödeme silindi',()=>{S.odemeler.push(o);kaydet();render();if(acikDaire===o.daireId)daireAc(o.daireId)});return}
- else if(a==='daireYeni'){daireFormu(null);return}
+ else if(a==='daireYeni'){if(!pro&&!S.apt.ornek&&S.daireler.length>=UCRETSIZ_DAIRE){proEkrani(`Ücretsiz sürümde en fazla ${UCRETSIZ_DAIRE} daire eklenebilir.`);return}daireFormu(null);return}
  else if(a==='daireDuz'){daireFormu(daire(v));return}
  else if(a==='dtur'){form.no=$('#dNo').value;form.tel=$('#dTel').value;form.ad=$('#dAd').value;form.ozelAidat=$('#dAidat').value;if($('#dBas'))form.basAy=$('#dBas').value;form.dtur=v;
   [...b.parentNode.children].forEach(x=>x.classList.toggle('on',x===b));return}
@@ -389,10 +417,10 @@ document.addEventListener('click',e=>{
   const g={id:form.id||uid(),tutar:t,kat:form.kat,t:form.t,not:form.not.trim()};if(form.foto)g.foto=form.foto;
   const i=S.giderler.findIndex(x=>x.id===g.id);if(i>=0)S.giderler[i]=g;else S.giderler.push(g);kaydet();kapat();render();toast(i>=0?'Gider güncellendi':'Gider eklendi ✓');return}
  else if(a==='giderSil'){const g=S.giderler.find(x=>x.id===form.id);S.giderler=S.giderler.filter(x=>x.id!==form.id);kaydet();kapat();render();toast('Gider silindi',()=>{S.giderler.push(g);kaydet();render()});return}
- else if(a==='pdf'){pdfRapor();return}
+ else if(a==='pdf'){if(!pro){proEkrani('PDF rapor bir Pro özelliği.');return}pdfRapor();return}
  else if(a==='metinRapor'){metinRapor();return}
  else if(a==='ayarlar'){ayarlar();return}
- else if(a==='aptKaydet'){const ad=$('#aAd').value.trim();if(!ad)return;S.apt.ad=ad;S.apt.yonetici=$('#aYon').value.trim();S.apt.acilis=sayi($('#aKasa').value)||0;kaydet();render();toast('Kaydedildi');ayarlar();return}
+ else if(a==='aptKaydet'){const ad=$('#aAd').value.trim();if(!ad)return;if(S.apt.ornek&&ad!==S.apt.ad)delete S.apt.ornek;S.apt.ad=ad;S.apt.yonetici=$('#aYon').value.trim();S.apt.acilis=sayi($('#aKasa').value)||0;kaydet();render();toast('Kaydedildi');ayarlar();return}
  else if(a==='aidatDegis'){const t=sayi($('#yAidat').value),m=$('#yAy').value;if(!(t>=0)||isNaN(t))return hata('#yErr','Yeni aidat tutarını yaz.');if(!m)return hata('#yErr','Ayı seç.');
   S.apt.aidatlar=S.apt.aidatlar.filter(x=>x.ay!==m);S.apt.aidatlar.push({ay:m<S.apt.basAy?S.apt.basAy:m,tutar:t});S.apt.aidatlar.sort((x,y)=>x.ay.localeCompare(y.ay));kaydet();render();ayarlar();toast(`${ayAd(m)} itibarıyla aidat ${para(t)}`);return}
  else if(a==='tema'){S.tema=v;kaydet();temaUygula();ayarlar();return}
@@ -403,6 +431,9 @@ document.addEventListener('click',e=>{
  else if(a==='iletisim'){disAc(`mailto:${MAIL}?subject=${encodeURIComponent('Apartman Takip')}`);return}
  else if(a==='sifirla'){const t=S.tema;S=tamamla({tema:t});kaydet();kapat();render();return}
  else if(a==='sifirlaSor'){ac(`<h2>Tüm veriler silinsin mi?</h2><p>Daireler, ödemeler, giderler ve ayarlar bu telefondan silinir. Bu işlem geri alınamaz. İstersen önce yedek al.</p><div class="foot"><button data-a="ayarlar">Vazgeç</button><button class="p" data-a="sifirla" style="background:var(--red);border-color:var(--red)">Evet, sil</button></div>`);return}
+ else if(a==='pro'){proEkrani();return}
+ else if(a==='proAl'){proAl();return}
+ else if(a==='proGeri'){proGeri();return}
  else if(a==='geriAl'){const fn=geriFn;toastGizle();if(fn)fn();return}
  else return;
  render()});
@@ -416,11 +447,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classLi
 ['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&S.apt)render()});
 
-S=tamamla(yukle()||bosVeri());temaUygula();
+S=tamamla(yukle()||bosVeri());pro=!!S.proOnbellek&&NATIVE;temaUygula();
 if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(S.tema==='oto')temaUygula()});
 render();
 if(NATIVE){const KB=P('Keyboard');if(KB&&PLAT==='ios')KB.setAccessoryBarVisible({isVisible:false}).catch(()=>{});
+ const N=NP();if(N){(PLAT==='android'?N.restorePurchases().catch(()=>{}):Promise.resolve()).finally(()=>proKontrol());urunYukle()}
  const AP=P('App');if(AP){AP.getInfo().then(i=>{appInfo=i}).catch(()=>{});AP.addListener('backButton',()=>{if($('#sheet').classList.contains('on')){kapat();return}if(sek!=='ozet'){sek='ozet';render();return}AP.minimizeApp().catch(()=>{})})}}
-window.__AT={get S(){return S}};
+window.__AT={get S(){return S},proAc(){pro=true;render()}};
 }
 </script></body></html>
