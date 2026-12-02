@@ -27,9 +27,9 @@ android {
             def ks = System.getenv("APP_KEYSTORE_FILE")
             if (ks && file(ks).exists()) {
                 storeFile file(ks)
-                storePassword System.getenv("APP_KEYSTORE_PASSWORD")
+                storePassword System.getenv("APP_KEYSTORE_PASSWORD")?.trim()
                 keyAlias System.getenv("APP_KEY_ALIAS")
-                keyPassword System.getenv("APP_KEY_PASSWORD")
+                keyPassword System.getenv("APP_KEY_PASSWORD")?.trim()
             }
         }
     }
